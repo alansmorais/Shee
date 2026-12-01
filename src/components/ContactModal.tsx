@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { storageService } from '../services/storageService';
-import { ShieldCheck, RefreshCw } from 'lucide-react';
+import { ShieldCheck, RefreshCw, Phone } from 'lucide-react';
 
 interface ContactModalProps {
   isOpen: boolean;
@@ -145,6 +145,25 @@ export const ContactModal: React.FC<ContactModalProps> = ({ isOpen, onClose, pre
           <p className="text-xs text-muted-editorial font-light leading-relaxed">
             Fill out the form below and we will get back to you as soon as possible.
           </p>
+        </div>
+
+        <div className="mt-4 p-3.5 rounded-xs border border-line bg-alt/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="space-y-0.5">
+            <span className="text-[10px] uppercase tracking-[0.15em] font-semibold text-accent-editorial block">
+              Call for Orders &amp; Bookings
+            </span>
+            <p className="text-xs text-muted-editorial font-light">
+              Call <strong className="text-main font-medium">Daniela Torp</strong> every day between{' '}
+              <strong className="text-main font-medium">10:00 and 20:00</strong>.
+            </p>
+          </div>
+          <a
+            href="tel:+4746817511"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xs border border-main text-xs font-semibold text-main hover:bg-main hover:text-card transition-colors shrink-0 self-start sm:self-center"
+          >
+            <Phone className="w-3.5 h-3.5 text-accent-editorial" />
+            <span>+47 468 17 511</span>
+          </a>
         </div>
 
         {errorMsg && (

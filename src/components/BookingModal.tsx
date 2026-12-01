@@ -25,6 +25,7 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
+  Phone,
 } from 'lucide-react';
 
 interface BookingModalProps {
@@ -362,6 +363,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 Back
               </button>
             )}
+          </div>
+        )}
+
+        {/* Phone Orders & Bookings Notice */}
+        {step < 8 && (
+          <div className="px-6 py-2.5 border-b border-line bg-alt/40 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-editorial">
+            <span className="inline-flex items-center space-x-1.5">
+              <Phone className="w-3.5 h-3.5 text-accent-editorial shrink-0" />
+              <span>
+                Prefer to order or book by phone? Call <strong className="text-main font-medium">Daniela Torp</strong> every day, 10:00&ndash;20:00:
+              </span>
+            </span>
+            <a
+              href="tel:+4746817511"
+              className="font-semibold text-accent-editorial hover:underline whitespace-nowrap"
+            >
+              +47 468 17 511
+            </a>
           </div>
         )}
 

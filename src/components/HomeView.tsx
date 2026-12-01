@@ -12,6 +12,7 @@ import {
   Clock,
   Check,
   Quote,
+  Phone,
 } from 'lucide-react';
 
 interface HomeViewProps {
@@ -310,6 +311,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               BOOK AN APPOINTMENT
             </button>
+          </div>
+
+          {/* Phone Orders & Bookings Callout */}
+          <div className="rounded-xs border border-line bg-alt/50 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center space-x-2 text-muted-editorial">
+              <Phone className="w-3.5 h-3.5 text-accent-editorial shrink-0" />
+              <span>
+                Prefer to call for orders or bookings? Reach{' '}
+                <strong className="text-main font-medium">Daniela Torp</strong> every day between{' '}
+                <strong className="text-main font-medium">10:00 and 20:00</strong>.
+              </span>
+            </div>
+            <a
+              href="tel:+4746817511"
+              className="font-semibold text-main hover:text-accent-editorial transition-colors whitespace-nowrap"
+            >
+              +47 468 17 511 &rarr;
+            </a>
           </div>
 
           {/* Grid Layout of 3 Editorial Columns */}
@@ -857,6 +876,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 >
                   Contact Us &rarr;
                 </button>
+              </div>
+
+              <div className="pt-4 border-t border-line/70 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-xs text-muted-editorial">
+                <span className="inline-flex items-center space-x-2">
+                  <Phone className="w-3.5 h-3.5 text-accent-editorial shrink-0" />
+                  <span>
+                    For orders &amp; bookings by phone, call{' '}
+                    <strong className="text-main font-medium">Daniela Torp</strong> every day between{' '}
+                    <strong className="text-main font-medium">10:00 and 20:00</strong>:
+                  </span>
+                </span>
+                <a
+                  href="tel:+4746817511"
+                  className="font-semibold text-accent-editorial hover:underline whitespace-nowrap"
+                >
+                  +47 468 17 511
+                </a>
               </div>
             </div>
           </div>

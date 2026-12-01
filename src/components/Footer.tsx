@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Phone } from 'lucide-react';
 
 interface FooterProps {
   onNavigate: (view: string, targetId?: string) => void;
@@ -127,9 +127,21 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 Book a Session
               </button>
-              <a href="tel:+4746817511" className="hover:text-main transition-colors">
-                +47 468 17 511
-              </a>
+              <div className="pt-1 space-y-0.5">
+                <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-main">
+                  Phone Orders &amp; Bookings
+                </div>
+                <a
+                  href="tel:+4746817511"
+                  className="inline-flex items-center space-x-1.5 text-main font-medium hover:text-accent-editorial transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5 text-accent-editorial shrink-0" />
+                  <span>+47 468 17 511</span>
+                </a>
+                <div className="text-[11px] text-muted-editorial leading-snug">
+                  Daniela Torp &bull; Every day, 10:00&ndash;20:00
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={onOpenFeedback}
