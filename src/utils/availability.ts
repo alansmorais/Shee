@@ -15,6 +15,34 @@ export function isOverlapping(startA: number, endA: number, startB: number, endB
   return Math.max(startA, startB) < Math.min(endA, endB);
 }
 
+/**
+ * Returns true if `dateString` (YYYY-MM-DD) falls on an override's date or within its [date..endDate] range.
+ */
+export function isDateWithinOverride(
+  dateString: string,
+  override: Pick<SpecificAvailability, 'date' | 'endDate'>
+): boolean {
+  if (!dateString || !override.date) return false;
+  if (override.endDate && override.endDate >= override.date) {
+    return dateString >= override.date && dateString <= override.endDate;
+  }
+  return override.date === dateString;
+}
+
+/**
+ * Returns inclusive number of calendar days between startDate and endDate (YYYY-MM-DD).
+ */
+export function countDaysInDateRange(startDate: string, endDate?: string): number {
+  if (!startDate) return 0;
+  if (!endDate || endDate <= startDate) return 1;
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = endDate.split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 1;
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  return Math.max(1, Math.round((endUtc - startUtc) / 86400000) + 1);
+}
+
 export interface SlotOption {
   startTime: string; // HH:MM
   endTime: string;   // HH:MM
@@ -44,16 +72,16 @@ export function getAvailableSlotsForDate(
   const dateObj = new Date(year, month - 1, day);
   const dayOfWeek = dateObj.getDay(); // 0 = Sun, 1 = Mon ...
 
-  // Check specific overrides for this practitioner on this date
+  // Check specific overrides (single-day or date-range) for this practitioner on this date
   const specificForDate = specificAvailabilities.filter(
-    (sa) => sa.practitionerId === practitionerId && sa.date === dateString
+    (sa) => sa.practitionerId === practitionerId && isDateWithinOverride(dateString, sa)
   );
 
-  // Check if entire day is marked as TIME_OFF or full day BLOCKED
+  // Check if entire day is marked as TIME_OFF or full-day BLOCKED
   const fullDayOff = specificForDate.some(
     (sa) =>
-      sa.type === 'TIME_OFF' &&
-      (!sa.startTime || !sa.endTime || (sa.startTime <= '09:00' && sa.endTime >= '18:00'))
+      (sa.type === 'TIME_OFF' || sa.type === 'BLOCKED') &&
+      (!sa.startTime || !sa.endTime)
   );
   if (fullDayOff) {
     return [];
@@ -217,9 +245,9 @@ export function validateBookingConflict(
     };
   }
 
-  // 2. Check blocked / time-off dates
+  // 2. Check blocked / time-off dates (single-day or date-range)
   const conflictingBlock = specificAvailabilities.find((sa) => {
-    if (sa.practitionerId !== practitionerId || sa.date !== date) return false;
+    if (sa.practitionerId !== practitionerId || !isDateWithinOverride(date, sa)) return false;
     if (sa.type === 'TIME_OFF' || sa.type === 'BLOCKED') {
       if (!sa.startTime || !sa.endTime) return true; // full day
       const sStart = timeToMinutes(sa.startTime);

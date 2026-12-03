@@ -67,9 +67,10 @@ export interface DaySchedule {
 export interface SpecificAvailability {
   id: string;
   practitionerId: string;
-  date: string; // YYYY-MM-DD
-  startTime: string; // HH:MM
-  endTime: string;   // HH:MM
+  date: string; // YYYY-MM-DD (single date or range start date)
+  endDate?: string; // Optional YYYY-MM-DD inclusive range end date
+  startTime: string; // HH:MM (empty string = Full Day)
+  endTime: string;   // HH:MM (empty string = Full Day)
   type: 'AVAILABLE' | 'BLOCKED' | 'TIME_OFF';
   notes?: string;
 }

@@ -12,6 +12,7 @@ import {
   Workshop,
 } from '../types';
 import { storageService } from '../services/storageService';
+import { countDaysInDateRange, isDateWithinOverride } from '../utils/availability';
 import { GOOGLE_APPS_SCRIPT_CODE, WORKSHOP_DATES_MANAGER_APPS_SCRIPT } from '../data/backendScript';
 import {
   Calendar as CalendarIcon,
@@ -259,10 +260,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return s?.role === 'practitioner' && s.practitionerId ? s.practitionerId : 'daniela';
   });
   const [newSpecificDate, setNewSpecificDate] = useState<string>('');
+  const [newSpecificEndDate, setNewSpecificEndDate] = useState<string>('');
   const [newSpecificType, setNewSpecificType] = useState<'AVAILABLE' | 'BLOCKED' | 'TIME_OFF'>('TIME_OFF');
+  const [newSpecificFullDay, setNewSpecificFullDay] = useState<boolean>(true);
   const [newSpecificStart, setNewSpecificStart] = useState<string>('09:00');
   const [newSpecificEnd, setNewSpecificEnd] = useState<string>('17:00');
   const [newSpecificNotes, setNewSpecificNotes] = useState<string>('');
+  const [newSpecificApplyAll, setNewSpecificApplyAll] = useState<boolean>(false);
+  const [overrideFormError, setOverrideFormError] = useState<string | null>(null);
+  const [overrideFormSuccess, setOverrideFormSuccess] = useState<string | null>(null);
 
   // Settings State
   const [tempGoogleUrl, setTempGoogleUrl] = useState(settings.googleScriptUrl || '');
@@ -465,21 +471,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleAddSpecificOverride = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSpecificDate) return;
+    setOverrideFormError(null);
+    setOverrideFormSuccess(null);
+
+    if (!newSpecificDate) {
+      setOverrideFormError('Please select a start date.');
+      return;
+    }
+
+    const trimmedEnd = newSpecificEndDate.trim();
+    if (trimmedEnd && trimmedEnd < newSpecificDate) {
+      setOverrideFormError('End date cannot be earlier than start date.');
+      return;
+    }
+
+    const effectiveEndDate = trimmedEnd && trimmedEnd > newSpecificDate ? trimmedEnd : undefined;
+    const isFullDay = newSpecificFullDay && (newSpecificType === 'TIME_OFF' || newSpecificType === 'BLOCKED');
+
+    if (!isFullDay) {
+      if (!newSpecificStart || !newSpecificEnd || newSpecificStart >= newSpecificEnd) {
+        setOverrideFormError('End time must be after start time.');
+        return;
+      }
+    }
+
+    const targetPractitionerIds =
+      currentSession?.role === 'admin' && newSpecificApplyAll
+        ? practitioners.filter((p) => p.active).map((p) => p.id)
+        : [availPractitionerId];
+
+    const nowTs = Date.now();
     const currentOverrides = [...specificAvailabilities];
-    const newOverride: SpecificAvailability = {
-      id: `spec-${Date.now()}`,
-      practitionerId: availPractitionerId,
-      date: newSpecificDate,
-      startTime: newSpecificStart,
-      endTime: newSpecificEnd,
-      type: newSpecificType,
-      notes: newSpecificNotes.trim(),
-    };
-    currentOverrides.push(newOverride);
+    targetPractitionerIds.forEach((pid, idx) => {
+      const newOverride: SpecificAvailability = {
+        id: `spec-${nowTs}-${idx}`,
+        practitionerId: pid,
+        date: newSpecificDate,
+        ...(effectiveEndDate ? { endDate: effectiveEndDate } : {}),
+        startTime: isFullDay ? '' : newSpecificStart,
+        endTime: isFullDay ? '' : newSpecificEnd,
+        type: newSpecificType,
+        notes: newSpecificNotes.trim(),
+      };
+      currentOverrides.push(newOverride);
+    });
+
     storageService.saveSpecificAvailabilities(currentOverrides);
+    const totalDays = countDaysInDateRange(newSpecificDate, effectiveEndDate);
+    const rangeLabel = effectiveEndDate
+      ? `${newSpecificDate} → ${effectiveEndDate} (${totalDays} days)`
+      : newSpecificDate;
+    const scopeLabel =
+      targetPractitionerIds.length > 1
+        ? `for all ${targetPractitionerIds.length} active practitioners`
+        : '';
+    setOverrideFormSuccess(
+      `Saved ${newSpecificType.replace('_', ' ').toLowerCase()} for ${rangeLabel}${scopeLabel ? ` ${scopeLabel}` : ''}.`
+    );
     setNewSpecificNotes('');
     setNewSpecificDate('');
+    setNewSpecificEndDate('');
+    setNewSpecificApplyAll(false);
     onRefreshData();
   };
 
@@ -1163,7 +1215,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     });
 
                     const dayOverrides = specificAvailabilities.filter((sa) => {
-                      if (sa.date !== dateStr) return false;
+                      if (!isDateWithinOverride(dateStr, sa)) return false;
                       if (calendarPractitionerFilter !== 'all' && sa.practitionerId !== calendarPractitionerFilter) return false;
                       return true;
                     });
@@ -1189,6 +1241,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             type="button"
                             onClick={() => {
                               setNewSpecificDate(dateStr);
+                              setNewSpecificEndDate('');
+                              setOverrideFormError(null);
+                              setOverrideFormSuccess(null);
                               setActiveTab('availability');
                             }}
                             className="text-[10px] text-muted-editorial hover:text-accent-editorial cursor-pointer"
@@ -1217,10 +1272,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               className={`p-1 rounded-md text-[10px] truncate ${
                                 ov.type === 'TIME_OFF'
                                   ? 'bg-muted-editorial/20 text-muted-editorial'
+                                  : ov.type === 'AVAILABLE'
+                                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
                                   : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
                               }`}
                             >
-                              {ov.type}: {ov.startTime}–{ov.endTime}
+                              {ov.type === 'TIME_OFF' ? 'TIME OFF' : ov.type}:{' '}
+                              {!ov.startTime || !ov.endTime ? 'Full Day' : `${ov.startTime}–${ov.endTime}`}
                             </div>
                           ))}
                         </div>
@@ -1986,78 +2044,203 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Date-Specific Overrides (Vacation / Extra Dates / Blocked) */}
+            {/* Date-Specific Overrides (Vacation / Date Range Time Off / Extra Dates / Blocked) */}
             <div className="space-y-4 pt-6 border-t border-line">
-              <h4 className="text-xs uppercase tracking-widest text-main font-semibold">
-                Date-Specific Overrides & Time Off
-              </h4>
+              <div>
+                <h4 className="text-xs uppercase tracking-widest text-main font-semibold">
+                  Date-Specific Overrides &amp; Time Off Ranges
+                </h4>
+                <p className="text-xs text-muted-editorial mt-0.5">
+                  Block a single day or a full date range (vacation / holiday) to disable bookings across those dates, or add custom hours.
+                </p>
+              </div>
 
-              {/* Form to add override */}
+              {overrideFormError && (
+                <div className="p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300 text-xs flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{overrideFormError}</span>
+                </div>
+              )}
+
+              {overrideFormSuccess && (
+                <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs flex items-center space-x-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{overrideFormSuccess}</span>
+                </div>
+              )}
+
+              {/* Form to add single-date or date-range override */}
               <form
                 onSubmit={handleAddSpecificOverride}
-                className="p-5 rounded-2xl border border-line bg-alt/40 grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs items-end"
+                className="p-5 rounded-2xl border border-line bg-alt/40 space-y-4 text-xs"
               >
-                <div>
-                  <label className="block text-muted-editorial mb-1 font-medium">Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={newSpecificDate}
-                    onChange={(e) => setNewSpecificDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-muted-editorial mb-1 font-medium">Type</label>
-                  <select
-                    value={newSpecificType}
-                    onChange={(e) => setNewSpecificType(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
-                  >
-                    <option value="TIME_OFF">Time Off (Vacation)</option>
-                    <option value="BLOCKED">Blocked (Break / Meeting)</option>
-                    <option value="AVAILABLE">Extra Available Hours</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-muted-editorial mb-1 font-medium">Hours</label>
-                  <div className="flex items-center space-x-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                  <div>
+                    <label className="block text-muted-editorial mb-1 font-medium">From Date *</label>
                     <input
-                      type="time"
-                      value={newSpecificStart}
-                      onChange={(e) => setNewSpecificStart(e.target.value)}
-                      className="w-full px-2 py-2 rounded-xl border border-line bg-card text-main text-xs"
+                      type="date"
+                      aria-label="Start date"
+                      required
+                      value={newSpecificDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewSpecificDate(val);
+                        if (newSpecificEndDate && val && newSpecificEndDate < val) {
+                          setNewSpecificEndDate(val);
+                        }
+                        setOverrideFormError(null);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
                     />
-                    <span>–</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-muted-editorial mb-1 font-medium">
+                      To Date <span className="font-normal opacity-75">(optional)</span>
+                    </label>
                     <input
-                      type="time"
-                      value={newSpecificEnd}
-                      onChange={(e) => setNewSpecificEnd(e.target.value)}
-                      className="w-full px-2 py-2 rounded-xl border border-line bg-card text-main text-xs"
+                      type="date"
+                      aria-label="End date"
+                      min={newSpecificDate || undefined}
+                      value={newSpecificEndDate}
+                      onChange={(e) => {
+                        setNewSpecificEndDate(e.target.value);
+                        setOverrideFormError(null);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-muted-editorial mb-1 font-medium">Type</label>
+                    <select
+                      aria-label="Override type"
+                      value={newSpecificType}
+                      onChange={(e) => {
+                        const nextType = e.target.value as 'AVAILABLE' | 'BLOCKED' | 'TIME_OFF';
+                        setNewSpecificType(nextType);
+                        if (nextType === 'AVAILABLE') {
+                          setNewSpecificFullDay(false);
+                        } else if (nextType === 'TIME_OFF') {
+                          setNewSpecificFullDay(true);
+                        }
+                        setOverrideFormError(null);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
+                    >
+                      <option value="TIME_OFF">Time Off (Vacation)</option>
+                      <option value="BLOCKED">Blocked (Break / Meeting)</option>
+                      <option value="AVAILABLE">Extra Available Hours</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-muted-editorial font-medium">Hours</label>
+                      {(newSpecificType === 'TIME_OFF' || newSpecificType === 'BLOCKED') && (
+                        <label className="inline-flex items-center space-x-1.5 text-[11px] text-main cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newSpecificFullDay}
+                            onChange={(e) => setNewSpecificFullDay(e.target.checked)}
+                            className="rounded text-accent-editorial focus:ring-accent-editorial cursor-pointer"
+                          />
+                          <span>Full Day</span>
+                        </label>
+                      )}
+                    </div>
+                    {newSpecificFullDay && (newSpecificType === 'TIME_OFF' || newSpecificType === 'BLOCKED') ? (
+                      <div className="px-3 py-2 rounded-xl border border-line bg-card/70 text-muted-editorial text-xs italic">
+                        All day blocked
+                      </div>
+                    ) : (
+                      <div className="flex items-center space-x-1">
+                        <input
+                          type="time"
+                          aria-label="Override start time"
+                          value={newSpecificStart}
+                          onChange={(e) => setNewSpecificStart(e.target.value)}
+                          className="w-full px-2 py-2 rounded-xl border border-line bg-card text-main text-xs"
+                        />
+                        <span>–</span>
+                        <input
+                          type="time"
+                          aria-label="Override end time"
+                          value={newSpecificEnd}
+                          onChange={(e) => setNewSpecificEnd(e.target.value)}
+                          className="w-full px-2 py-2 rounded-xl border border-line bg-card text-main text-xs"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-muted-editorial mb-1 font-medium">Notes</label>
+                    <input
+                      type="text"
+                      aria-label="Override notes"
+                      value={newSpecificNotes}
+                      onChange={(e) => setNewSpecificNotes(e.target.value)}
+                      placeholder="e.g. Holiday, Vacation"
+                      className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-xl bg-accent-editorial text-white font-medium hover:opacity-90 cursor-pointer text-xs"
+                    >
+                      {newSpecificEndDate && newSpecificEndDate > newSpecificDate
+                        ? 'Block Date Range'
+                        : 'Add Override'}
+                    </button>
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-muted-editorial mb-1 font-medium">Notes</label>
-                  <input
-                    type="text"
-                    value={newSpecificNotes}
-                    onChange={(e) => setNewSpecificNotes(e.target.value)}
-                    placeholder="e.g. Supervision, Dentist"
-                    className="w-full px-3 py-2 rounded-xl border border-line bg-card text-main text-xs focus:outline-none"
-                  />
-                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line/60 text-[11px] text-muted-editorial">
+                  <div>
+                    {newSpecificDate ? (
+                      (() => {
+                        const effectiveEnd =
+                          newSpecificEndDate && newSpecificEndDate > newSpecificDate
+                            ? newSpecificEndDate
+                            : undefined;
+                        const daysCount = countDaysInDateRange(newSpecificDate, effectiveEnd);
+                        const fullDay =
+                          newSpecificFullDay &&
+                          (newSpecificType === 'TIME_OFF' || newSpecificType === 'BLOCKED');
+                        return (
+                          <span>
+                            Preview:{' '}
+                            <strong className="text-main">
+                              {effectiveEnd
+                                ? `${newSpecificDate} → ${effectiveEnd} (${daysCount} days)`
+                                : `${newSpecificDate} (1 day)`}
+                            </strong>{' '}
+                            &bull; {fullDay ? 'Full day blocked' : `${newSpecificStart}–${newSpecificEnd}`}
+                            {currentSession?.role === 'admin' && newSpecificApplyAll
+                              ? ` • All ${practitioners.filter((p) => p.active).length} active practitioners`
+                              : ''}
+                          </span>
+                        );
+                      })()
+                    ) : (
+                      <span>Select a From Date (and optional To Date for multi-day time off).</span>
+                    )}
+                  </div>
 
-                <div>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-xl bg-accent-editorial text-white font-medium hover:opacity-90 cursor-pointer text-xs"
-                  >
-                    Add Override
-                  </button>
+                  {currentSession?.role === 'admin' && (
+                    <label className="inline-flex items-center space-x-2 text-main font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newSpecificApplyAll}
+                        onChange={(e) => setNewSpecificApplyAll(e.target.checked)}
+                        className="rounded text-accent-editorial focus:ring-accent-editorial cursor-pointer"
+                      />
+                      <span>Apply to all active practitioners (studio closure / holiday)</span>
+                    </label>
+                  )}
                 </div>
               </form>
 
@@ -2065,40 +2248,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="space-y-2">
                 {specificAvailabilities
                   .filter((sa) => sa.practitionerId === availPractitionerId)
-                  .map((sa) => (
-                    <div
-                      key={sa.id}
-                      className="p-3.5 rounded-xl border border-line bg-card flex items-center justify-between text-xs"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                            sa.type === 'TIME_OFF'
-                              ? 'bg-muted-editorial/20 text-muted-editorial'
-                              : sa.type === 'BLOCKED'
-                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                              : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                          }`}
-                        >
-                          {sa.type}
-                        </span>
-                        <span className="font-medium text-main">{sa.date}</span>
-                        <span className="text-muted-editorial">
-                          ({sa.startTime} – {sa.endTime})
-                        </span>
-                        {sa.notes && <span className="text-muted-editorial italic">"{sa.notes}"</span>}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSpecificOverride(sa.id)}
-                        className="text-muted-editorial hover:text-red-500 cursor-pointer p-1"
-                        title="Delete override"
+                  .map((sa) => {
+                    const isRange = Boolean(sa.endDate && sa.endDate > sa.date);
+                    const daysCount = countDaysInDateRange(sa.date, sa.endDate);
+                    const isFullDay = !sa.startTime || !sa.endTime;
+                    return (
+                      <div
+                        key={sa.id}
+                        className="p-3.5 rounded-xl border border-line bg-card flex items-center justify-between text-xs"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                              sa.type === 'TIME_OFF'
+                                ? 'bg-muted-editorial/20 text-muted-editorial'
+                                : sa.type === 'BLOCKED'
+                                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            {sa.type === 'TIME_OFF' ? 'TIME OFF' : sa.type}
+                          </span>
+                          <span className="font-medium text-main">
+                            {isRange ? `${sa.date} → ${sa.endDate}` : sa.date}
+                          </span>
+                          {isRange && (
+                            <span className="px-2 py-0.5 rounded-full bg-alt border border-line text-[10px] text-muted-editorial">
+                              {daysCount} days
+                            </span>
+                          )}
+                          <span className="text-muted-editorial">
+                            ({isFullDay ? 'Full Day' : `${sa.startTime} – ${sa.endTime}`})
+                          </span>
+                          {sa.notes && <span className="text-muted-editorial italic">"{sa.notes}"</span>}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSpecificOverride(sa.id)}
+                          className="text-muted-editorial hover:text-red-500 cursor-pointer p-1"
+                          title="Delete override"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           </div>
