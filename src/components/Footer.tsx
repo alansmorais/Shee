@@ -198,6 +198,17 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Footer Bottom Line */}
         <div className="pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-muted-editorial tracking-wider">
           <span>&copy; 2026 ASM Solutions. All rights reserved.</span>
+          <span>
+            Online booking &bull;{' '}
+            <a
+              href="https://bookei.app.br/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent-editorial font-semibold underline hover:opacity-80 transition-opacity"
+            >
+              Try for free on Bookei
+            </a>
+          </span>
           <span>SHE. academy</span>
         </div>
       </div>
